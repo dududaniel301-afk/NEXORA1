@@ -1,0 +1,49 @@
+
+name: Gerar APK NEXORA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Baixar arquivos
+        uses: actions/checkout@v4
+
+      - name: Preparar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Preparar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Preparar Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Instalar SDK Android
+        run: |
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Extrair projeto
+        run: |
+          mkdir projeto
+          unzip NEXORA_Android_WebView.zip -d projeto
+
+      - name: Compilar APK
+        run: |
+          PROJECT_DIR=$(dirname "$(find projeto -name settings.gradle -o -name settings.gradle.kts | head -n 1)")
+          gradle -p "$PROJECT_DIR" assembleDebug
+
+      - name: Disponibilizar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEXORA-APK
+          path: projeto/**/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          
