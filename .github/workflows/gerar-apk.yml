@@ -4,8 +4,12 @@ name: Gerar APK NEXORA
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
+    name: Compilar aplicativo Android
     runs-on: ubuntu-latest
 
     steps:
@@ -18,32 +22,71 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Preparar Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: ''
+
+      - name: Instalar componentes do Android
+        run: |
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
       - name: Preparar Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Preparar Android SDK
-        uses: android-actions/setup-android@v4
-
-      - name: Instalar SDK Android
+      - name: Verificar arquivo do projeto
         run: |
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          test -f NEXORA_Android_WebView.zip
+          unzip -t NEXORA_Android_WebView.zip
 
-      - name: Extrair projeto
+      - name: Extrair projeto Android
         run: |
-          mkdir projeto
-          unzip NEXORA_Android_WebView.zip -d projeto
+          mkdir -p projeto
+          unzip -q NEXORA_Android_WebView.zip -d projeto
+
+      - name: Localizar projeto Gradle
+        id: projeto
+        run: |
+          SETTINGS=$(find projeto -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
+
+          if [ -z "$SETTINGS" ]; then
+            echo "Arquivo settings.gradle não encontrado."
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$SETTINGS")
+          echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+
+          echo "Projeto encontrado em: $PROJECT_DIR"
+          ls -la "$PROJECT_DIR"
 
       - name: Compilar APK
         run: |
-          PROJECT_DIR=$(dirname "$(find projeto -name settings.gradle -o -name settings.gradle.kts | head -n 1)")
-          gradle -p "$PROJECT_DIR" assembleDebug
+          gradle -p "${{ steps.projeto.outputs.dir }}" assembleDebug --stacktrace
 
-      - name: Disponibilizar APK
+      - name: Verificar APK gerado
+        run: |
+          APK=$(find "${{ steps.projeto.outputs.dir }}" -type f -path "*/build/outputs/apk/debug/*.apk" | head -n 1)
+
+          if [ -z "$APK" ]; then
+            echo "Nenhum APK foi encontrado."
+            exit 1
+          fi
+
+          echo "APK gerado: $APK"
+          mkdir -p resultado
+          cp "$APK" resultado/NEXORA-IA.apk
+
+      - name: Disponibilizar APK para download
         uses: actions/upload-artifact@v4
         with:
           name: NEXORA-APK
-          path: projeto/**/build/outputs/apk/debug/*.apk
+          path: resultado/NEXORA-IA.apk
           if-no-files-found: error
+          retention-days: 7
           
